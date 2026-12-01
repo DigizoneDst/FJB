@@ -245,6 +245,11 @@ input[type=range] { flex: 1; accent-color: var(--tok); cursor: pointer; }
         </div>
       </div>
 
+      <div class="input-group">
+        <label class="input-label">Jumlah unit dalam 1 pesanan</label>
+        <div class="input-wrap"><span class="prefix">x</span><input type="number" id="qty" value="1" min="1" step="1" oninput="calc()" /></div>
+      </div>
+
       <hr class="divider">
 
       <div class="opts-group">
@@ -266,6 +271,7 @@ input[type=range] { flex: 1; accent-color: var(--tok); cursor: pointer; }
           <button class="opt-btn on" id="opt-mall" onclick="toggle('opt-mall');calc()">Shopee Mall</button>
           <button class="opt-btn on" id="opt-xtra" onclick="toggle('opt-xtra');calc()">Promo XTRA</button>
           <button class="opt-btn on" id="opt-go" onclick="toggle('opt-go');calc()">GO XTRA</button>
+          <button class="opt-btn" id="opt-go-khusus" onclick="toggle('opt-go-khusus');calc()">GO XTRA Ukuran Khusus</button>
           <button class="opt-btn" id="opt-asuransi" onclick="toggle('opt-asuransi');calc()">Asuransi</button>
           <button class="opt-btn" id="opt-pph-shp" onclick="toggle('opt-pph-shp');calc()">PPh 22</button>
         </div>
@@ -411,8 +417,19 @@ input[type=range] { flex: 1; accent-color: var(--tok); cursor: pointer; }
 
         <div class="setting-row">
           <div>
-            <div class="setting-label">Biaya GO XTRA</div>
-            <div class="setting-desc">Flat per transaksi (cap)</div>
+            <div class="setting-label">GO XTRA - Ukuran Biasa</div>
+            <div class="setting-desc">Flat per unit</div>
+          </div>
+          <div class="setting-input-wrap">
+            <span class="setting-unit">Rp</span>
+            <input type="number" class="setting-input" id="s-shp-go-biasa" value="40000" step="1000" min="0" oninput="calc()">
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">GO XTRA - Ukuran Khusus</div>
+            <div class="setting-desc">Flat per unit</div>
           </div>
           <div class="setting-input-wrap">
             <span class="setting-unit">Rp</span>
@@ -515,7 +532,7 @@ function S() {
       bayar:   val('s-shp-bayar') / 100,
       layanan: val('s-shp-layanan') / 100,
       xtra:    val('s-shp-xtra'),
-      go:      val('s-shp-go'),
+      go: val('s-shp-go'), goBiasa: val('s-shp-go-biasa'),
       premi:   val('s-shp-premi') / 100,
       proses:  val('s-shp-proses'),
     }
@@ -527,7 +544,7 @@ function resetSettings() {
     'tok-komisi':'3','tok-mall':'50000','tok-dinamis':'4',
     'tok-dinamis-cap':'60000','tok-cashback':'2.5','tok-proses':'1250',
     'shp-admin-mall':'4.2','shp-admin-nonmall':'5.25','shp-bayar':'1.8','shp-layanan':'2',
-    'shp-xtra':'60000','shp-go':'60000','shp-premi':'0.5','shp-proses':'1250'
+    'shp-xtra':'60000','shp-go':'60000','shp-go-biasa':'40000','shp-premi':'0.5','shp-proses':'1250'
   };
   Object.entries(defaults).forEach(([k,v]) => {
     const el = document.getElementById('s-' + k);
@@ -537,79 +554,74 @@ function resetSettings() {
 }
 
 // ── Tokopedia ─────────────────────────────────────────────
-function calcTokFromHJ(hj) {
+function calcTokFromHJ(hj, qty) {
+  qty = qty || 1;
   const s = S().tok;
   const xbp = on('opt-xbp');
+  const afl_on = on('opt-afiliasi');
   const komisi   = Math.round(hj * s.komisi);
-  const mall     = s.mall;
+  const mall     = s.mall * qty;
   const dinamis  = s.dinamisCap > 0
-    ? Math.min(Math.round(hj * s.dinamis), s.dinamisCap)
+    ? Math.min(Math.round(hj * s.dinamis), s.dinamisCap * qty)
     : Math.round(hj * s.dinamis);
-  const cashback  = xbp ? Math.round(hj * s.cashback) : 0;
-  const afl_on    = on('opt-afiliasi');
-  const afl_rate  = afl_on ? (parseFloat(document.getElementById('afiliasi-rate').value)||0)/100 : 0;
-  const afiliasi  = afl_on ? Math.round(hj * afl_rate) : 0;
-  const proses    = s.proses;
-  const pph_tok   = on('opt-pph-tok') ? Math.round(hj / 1.11 * 0.005) : 0;
-  const total     = komisi + mall + dinamis + cashback + afiliasi + pph_tok + proses;
+  const cashback = xbp ? Math.round(hj * s.cashback) : 0;
+  const afl_rate = afl_on ? (parseFloat(document.getElementById('afiliasi-rate').value)||0)/100 : 0;
+  const afiliasi = Math.round(hj * afl_rate);
+  const pph_tok  = on('opt-pph-tok') ? Math.round(hj / 1.11 * 0.005) : 0;
+  const proses   = s.proses;
+  const total    = komisi + mall + dinamis + cashback + afiliasi + pph_tok + proses;
   return { hj, komisi, mall, dinamis, cashback, afiliasi, pph_tok, proses, total, net: hj - total, xbp, afl_on };
 }
 
-function calcTok(modal, pct) {
+function calcTok(modal, pct, qty) {
+  qty = qty || 1;
   const s = S().tok;
   const xbp = on('opt-xbp');
   const target = modal * (1 + pct / 100);
   const cb = xbp ? s.cashback : 0;
-  const cap = s.dinamisCap;
-
-  // Case A: dinamis not capped
+  const cap = s.dinamisCap * qty;
   const afl = on('opt-afiliasi') ? (parseFloat(document.getElementById('afiliasi-rate').value)||0)/100 : 0;
-  const pph_tok_r = on('opt-pph-tok') ? (0.005/1.11) : 0;
-  const denom_A = 1 - s.komisi - s.dinamis - cb - afl - pph_tok_r;
-  const hjA = Math.ceil((target + s.mall + s.proses) / denom_A);
-  // Case B: dinamis capped
-  const denom_B = 1 - s.komisi - cb - afl - pph_tok_r;
-  const hjB = Math.ceil((target + s.mall + cap + s.proses) / denom_B);
-  // Threshold
+  const pph_r = on('opt-pph-tok') ? (0.005/1.11) : 0;
+  const mall = s.mall * qty;
+  const hjA = Math.ceil((target + mall + s.proses) / (1 - s.komisi - s.dinamis - cb - afl - pph_r));
+  const hjB = Math.ceil((target + mall + cap + s.proses) / (1 - s.komisi - cb - afl - pph_r));
   const thresh = cap > 0 ? cap / s.dinamis : Infinity;
-  return calcTokFromHJ(hjA < thresh ? hjA : hjB);
+  const hj = (cap > 0 && hjA >= thresh) ? hjB : hjA;
+  return calcTokFromHJ(hj, qty);
 }
 
 // ── Shopee ────────────────────────────────────────────────
-function calcShpFromHJ(hj) {
+function calcShpFromHJ(hj, qty) {
+  qty = qty || 1;
   const s = S().shp;
-  const xtra     = on('opt-xtra');
-  const go       = on('opt-go');
-  const asuransi = on('opt-asuransi');
-
+  const xtra = on('opt-xtra'), go = on('opt-go'), asuransi = on('opt-asuransi');
+  const goUnit  = on('opt-go-khusus') ? s.go : s.goBiasa;
   const admin   = hj * s.admin;
-  const bayar   = 50000;                // flat Rp50.000
-  const promoX  = xtra ? s.xtra : 0;   // flat 60000
-  const goX     = go   ? s.go   : 0;   // flat 60000
+  const bayar   = 50000 * qty;
+  const promoX  = xtra ? s.xtra * qty : 0;
+  const goX     = go ? goUnit * qty : 0;
   const layanan = Math.min(promoX + goX, hj * s.layanan);
   const premi   = asuransi ? hj * s.premi : 0;
-  const proses  = s.proses;
   const pph_shp = on('opt-pph-shp') ? Math.round(hj * 0.005) : 0;
+  const proses  = s.proses;
   const total   = admin + bayar + layanan + premi + pph_shp + proses;
   return { hj, admin, bayar, promoX, goX, layanan, premi, pph_shp, proses, total, net: hj - total };
 }
 
-function calcShp(modal, pct) {
+function calcShp(modal, pct, qty) {
+  qty = qty || 1;
   const s = S().shp;
-  const target   = modal * (1 + pct / 100);
-  const xtra     = on('opt-xtra');
-  const go       = on('opt-go');
-  const asuransi = on('opt-asuransi');
-  const promoX   = xtra ? s.xtra : 0;  // flat
-  const goX      = go   ? s.go   : 0;  // flat
-  const premi    = asuransi ? s.premi : 0;
-
-  const bayar_flat = 50000;
-  const pph_shp_r = on('opt-pph-shp') ? 0.005 : 0;
-  const hj_flat = Math.ceil((target + bayar_flat + promoX + goX + s.proses) / (1 - s.admin - premi - pph_shp_r));
-  const hjCap   = Math.ceil((target + bayar_flat + s.proses) / (1 - s.admin - s.layanan - premi - pph_shp_r));
+  const target = modal * (1 + pct / 100);
+  const goUnit = on('opt-go-khusus') ? s.go : s.goBiasa;
+  const promoX = on('opt-xtra') ? s.xtra * qty : 0;
+  const goX    = on('opt-go') ? goUnit * qty : 0;
+  const premi  = on('opt-asuransi') ? s.premi : 0;
+  const pph_r  = on('opt-pph-shp') ? 0.005 : 0;
+  const bayar  = 50000 * qty;
+  const hj_flat = Math.ceil((target + bayar + promoX + goX + s.proses) / (1 - s.admin - premi - pph_r));
+  const hjCap   = Math.ceil((target + bayar + s.proses) / (1 - s.admin - s.layanan - premi - pph_r));
   const hj = (promoX + goX) <= hj_flat * s.layanan ? hj_flat : hjCap;
-  return calcShpFromHJ(hj);
+  return calcShpFromHJ(hj, qty);
 }
 
 // ── Render ────────────────────────────────────────────────
@@ -671,6 +683,10 @@ function renderShp(s, mode) {
 
 function calc() {
   const el = document.getElementById('results');
+  const qty = Math.max(1, parseInt(document.getElementById('qty').value) || 1);
+  const note = qty > 1
+    ? `<div style="grid-column:1/-1;font-size:0.8rem;color:var(--muted)">Hasil untuk ${qty} unit dalam 1 pesanan: rincian = total pesanan, harga jual rekomendasi = per unit.</div>`
+    : '';
   if (mode === 'modal') {
     const modal = parseFloat(document.getElementById('modal').value);
     const pct   = parseFloat(document.getElementById('target').value);
@@ -678,16 +694,21 @@ function calc() {
       el.innerHTML = '<div class="empty">Masukkan modal untuk melihat hasil</div>';
       return;
     }
-    el.innerHTML = renderTok(calcTok(modal, pct), 'modal') +
-                   renderShp(calcShp(modal, pct), 'modal');
+    const t0 = calcTok(modal * qty, pct, qty);
+    const s0 = calcShp(modal * qty, pct, qty);
+    const hjT = Math.ceil(t0.hj / qty);
+    const hjS = Math.ceil(s0.hj / qty);
+    const t = calcTokFromHJ(hjT * qty, qty); t.hj = hjT;
+    const s = calcShpFromHJ(hjS * qty, qty); s.hj = hjS;
+    el.innerHTML = note + renderTok(t, 'modal') + renderShp(s, 'modal');
   } else {
     const hj = parseFloat(document.getElementById('hj-input').value);
     if (!hj || hj <= 0) {
       el.innerHTML = '<div class="empty">Masukkan harga jual untuk melihat hasil</div>';
       return;
     }
-    el.innerHTML = renderTok(calcTokFromHJ(hj), 'jual') +
-                   renderShp(calcShpFromHJ(hj), 'jual');
+    el.innerHTML = note + renderTok(calcTokFromHJ(hj * qty, qty), 'jual') +
+                   renderShp(calcShpFromHJ(hj * qty, qty), 'jual');
   }
 }
 </script>
