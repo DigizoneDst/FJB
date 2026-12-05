@@ -258,6 +258,7 @@ input[type=range] { flex: 1; accent-color: var(--tok); cursor: pointer; }
           <button class="opt-btn" id="opt-xbp" onclick="toggle('opt-xbp');calc()">Ikut XBP (Growth Xtra)</button>
           <button class="opt-btn" id="opt-afiliasi" onclick="toggle('opt-afiliasi');calc()">Komisi Afiliasi</button>
           <button class="opt-btn" id="opt-pph-tok" onclick="toggle('opt-pph-tok');calc()">PPh 22 PKP</button>
+          <button class="opt-btn" id="opt-logistik" onclick="toggle('opt-logistik');calc()">Biaya Layanan Logistik</button>
         </div>
       </div>
 
@@ -341,6 +342,17 @@ input[type=range] { flex: 1; accent-color: var(--tok); cursor: pointer; }
           <div class="setting-input-wrap">
             <input type="number" class="setting-input" id="s-tok-cashback" value="2.5" step="0.01" min="0" max="20" oninput="calc()">
             <span class="setting-unit">%</span>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Biaya Layanan Logistik</div>
+            <div class="setting-desc">Flat per pesanan (jika toggle aktif)</div>
+          </div>
+          <div class="setting-input-wrap">
+            <span class="setting-unit">Rp</span>
+            <input type="number" class="setting-input" id="s-tok-logistik" value="2020" step="10" min="0" oninput="calc()">
           </div>
         </div>
 
@@ -542,7 +554,7 @@ function S() {
 function resetSettings() {
   const defaults = {
     'tok-komisi':'3','tok-mall':'50000','tok-dinamis':'4',
-    'tok-dinamis-cap':'60000','tok-cashback':'2.5','tok-proses':'1250',
+    'tok-dinamis-cap':'60000','tok-cashback':'2.5','tok-proses':'1250','tok-logistik':'2020',
     'shp-admin-mall':'4.2','shp-admin-nonmall':'5.25','shp-bayar':'1.8','shp-layanan':'2',
     'shp-xtra':'60000','shp-go':'60000','shp-go-biasa':'40000','shp-premi':'0.5','shp-proses':'1250'
   };
@@ -568,9 +580,10 @@ function calcTokFromHJ(hj, qty) {
   const afl_rate = afl_on ? (parseFloat(document.getElementById('afiliasi-rate').value)||0)/100 : 0;
   const afiliasi = Math.round(hj * afl_rate);
   const pph_tok  = on('opt-pph-tok') ? Math.round(hj / 1.11 * 0.005) : 0;
+  const logistik = on('opt-logistik') ? val('s-tok-logistik') : 0;
   const proses   = s.proses;
-  const total    = komisi + mall + dinamis + cashback + afiliasi + pph_tok + proses;
-  return { hj, komisi, mall, dinamis, cashback, afiliasi, pph_tok, proses, total, net: hj - total, xbp, afl_on };
+  const total    = komisi + mall + dinamis + cashback + afiliasi + pph_tok + logistik + proses;
+  return { hj, komisi, mall, dinamis, cashback, afiliasi, pph_tok, logistik, proses, total, net: hj - total, xbp, afl_on };
 }
 
 function calcTok(modal, pct, qty) {
@@ -582,9 +595,10 @@ function calcTok(modal, pct, qty) {
   const cap = s.dinamisCap * qty;
   const afl = on('opt-afiliasi') ? (parseFloat(document.getElementById('afiliasi-rate').value)||0)/100 : 0;
   const pph_r = on('opt-pph-tok') ? (0.005/1.11) : 0;
+  const logis = on('opt-logistik') ? val('s-tok-logistik') : 0;
   const mall = s.mall * qty;
-  const hjA = Math.ceil((target + mall + s.proses) / (1 - s.komisi - s.dinamis - cb - afl - pph_r));
-  const hjB = Math.ceil((target + mall + cap + s.proses) / (1 - s.komisi - cb - afl - pph_r));
+  const hjA = Math.ceil((target + mall + logis + s.proses) / (1 - s.komisi - s.dinamis - cb - afl - pph_r));
+  const hjB = Math.ceil((target + mall + logis + cap + s.proses) / (1 - s.komisi - cb - afl - pph_r));
   const thresh = cap > 0 ? cap / s.dinamis : Infinity;
   const hj = (cap > 0 && hjA >= thresh) ? hjB : hjA;
   return calcTokFromHJ(hj, qty);
@@ -644,6 +658,7 @@ function renderTok(t, mode) {
       ${cashbackRow}
       ${t.afl_on ? `<div class="detail-item"><span class="dk">Komisi afiliasi</span><span class="dv">${rp(t.afiliasi)}</span></div>` : ""}
       ${t.pph_tok ? `<div class="detail-item"><span class="dk">PPh Pasal 22 PKP (0.5%÷1.11)</span><span class="dv">${rp(t.pph_tok)}</span></div>` : ""}
+      ${t.logistik ? `<div class="detail-item"><span class="dk">Biaya layanan logistik</span><span class="dv">${rp(t.logistik)}</span></div>` : ""}
       <div class="detail-item"><span class="dk">Biaya proses pesanan</span><span class="dv">${rp(t.proses)}</span></div>
       <div class="detail-item total"><span class="dk">Total biaya</span><span class="dv">${rp(t.total)}</span></div>
     </div>
